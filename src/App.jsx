@@ -1,3 +1,4 @@
+import { supabase } from "./supabaseClient";
 import { useState, useEffect } from "react";
 import "./App.css";
 
@@ -107,6 +108,42 @@ function readStorage(key, fallback) {
   }
 }
 
+// Convert Supabase column names to the names used by the existing React UI.
+function fromDatabaseProduct(row) {
+  let features = row.features;
+  if (typeof features === "string") {
+    try { features = JSON.parse(features); } catch { features = features.split(",").map((item) => item.trim()).filter(Boolean); }
+  }
+  const colorByCategory = { "Health Devices": "blue", "First Aid": "pink", "Personal Care": "green" };
+  return {
+    ...row,
+    oldPrice: Number(row.old_price ?? row.oldPrice ?? row.price),
+    price: Number(row.price) || 0,
+    stock: Number.isFinite(Number(row.stock)) ? Number(row.stock) : 20,
+    emoji: row.emoji || "🩺",
+    rating: Number(row.rating) || 5,
+    reviews: Number(row.reviews) || 0,
+    color: row.color || colorByCategory[row.category] || "blue",
+    features: Array.isArray(features) ? features : ["Everyday use", "Easy to use", "Convenient design"],
+  };
+}
+
+function toDatabaseProduct(product) {
+  return {
+    name: product.name,
+    price: product.price,
+    old_price: product.oldPrice,
+    category: product.category,
+    emoji: product.emoji,
+    rating: product.rating,
+    reviews: product.reviews,
+    badge: product.badge,
+    color: product.color,
+    description: product.description,
+    stock: product.stock,
+  };
+}
+
 function App() {
   const [cart, setCart] = useState(() => readStorage("medicart-cart", []));
   const [wishlist, setWishlist] = useState(() => readStorage("medicart-wishlist", []));
@@ -119,6 +156,13 @@ function App() {
   const [showCheckout, setShowCheckout] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [adminUser, setAdminUser] = useState(null);
+  const [adminAuthReady, setAdminAuthReady] = useState(false);
+  const [showAdminLogin, setShowAdminLogin] = useState(false);
+  const [adminEmail, setAdminEmail] = useState("vishal301206@gmail.com");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminLoginError, setAdminLoginError] = useState("");
+  const [adminLoginLoading, setAdminLoginLoading] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProductId, setEditingProductId] = useState(null);
@@ -127,6 +171,138 @@ function App() {
   const [orderPlaced, setOrderPlaced] = useState(null);
   const [trackingOrder, setTrackingOrder] = useState(null);
   const [customer, setCustomer] = useState(emptyForm);
+
+  // Load the catalogue from Supabase. Keep the local demo catalogue if the request fails.
+  useEffect(() => {
+    let active = true;
+    const loadProducts = async () => {
+      const { data, error } = await supabase.from("products").select("*").order("id", { ascending: true });
+      if (!active) return;
+      if (error) {
+        console.error("Supabase products load failed:", error.message);
+        return;
+      }
+      const databaseProducts = (data || []).map(fromDatabaseProduct);
+      setProducts(databaseProducts);
+    };
+    loadProducts();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const applySession = (session) => {
+      const user = session?.user ?? null;
+      const isAuthorisedAdmin =
+        user?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
+
+      setAdminUser(isAuthorisedAdmin ? user : null);
+      if (!isAuthorisedAdmin) {
+        setShowAdmin(false);
+      }
+      setAdminAuthReady(true);
+    };
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+
+      if (error) {
+        setAdminLoginError("Could not verify admin session. Please sign in again.");
+        setAdminUser(null);
+        setShowAdmin(false);
+        setAdminAuthReady(true);
+        return;
+      }
+
+      const session = data?.session ?? null;
+      const user = session?.user ?? null;
+      const isAuthorisedAdmin =
+        user?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
+
+      if (user && !isAuthorisedAdmin) {
+        supabase.auth.signOut();
+        applySession(null);
+        return;
+      }
+
+      applySession(session);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!mounted) return;
+
+        const user = session?.user ?? null;
+        const isAuthorisedAdmin =
+          user?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
+
+        if (user && !isAuthorisedAdmin) {
+          setAdminUser(null);
+          setShowAdmin(false);
+          setAdminAuthReady(true);
+          supabase.auth.signOut();
+          return;
+        }
+
+        applySession(session);
+      }
+    );
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleAdminLogin = async (event) => {
+    event.preventDefault();
+    setAdminLoginError("");
+    setAdminLoginLoading(true);
+    const email = adminEmail.trim().toLowerCase();
+    if (email !== "vishal301206@gmail.com") {
+      setAdminLoginError("This email is not authorised for MediCart Admin.");
+      setAdminLoginLoading(false);
+      return;
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: adminPassword,
+    });
+    setAdminLoginLoading(false);
+    if (error) {
+      setAdminLoginError(error.message);
+      return;
+    }
+    if (data.user?.email?.toLowerCase() !== "vishal301206@gmail.com") {
+      await supabase.auth.signOut();
+      setAdminLoginError("This account is not authorised for MediCart Admin.");
+      return;
+    }
+    setAdminUser(data.user);
+    setAdminAuthReady(true);
+    setAdminPassword("");
+    setShowAdminLogin(false);
+    setShowAdmin(true);
+    setShowCart(false);
+    setShowOrders(false);
+    setShowCheckout(false);
+    setOrderPlaced(null);
+    setTrackingOrder(null);
+  };
+
+  const handleAdminLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setAdminLoginError(error.message);
+      return;
+    }
+    setAdminUser(null);
+    setAdminAuthReady(true);
+    setShowAdmin(false);
+    setShowAdminLogin(false);
+    setAdminPassword("");
+  };
 
   useEffect(() => {
     localStorage.setItem("medicart-cart", JSON.stringify(cart));
@@ -336,7 +512,7 @@ function App() {
     setShowProductForm(true);
   };
 
-  const saveProduct = (event) => {
+  const saveProduct = async (event) => {
     event.preventDefault();
     const cleanName = productForm.name.trim();
     const price = Number(productForm.price);
@@ -362,30 +538,40 @@ function App() {
       reviews: 0,
       features: ["Everyday use", "Easy to use", "Convenient design"],
     };
+    const databaseProduct = toDatabaseProduct(productData);
     if (editingProductId !== null) {
-      setProducts((oldProducts) => oldProducts.map((product) => product.id === editingProductId ? { ...product, ...productData } : product));
-      setCart((oldCart) => oldCart.map((item) => item.id === editingProductId ? { ...item, ...productData } : item));
-      setSelectedProduct((oldProduct) => oldProduct?.id === editingProductId ? { ...oldProduct, ...productData } : oldProduct);
+      const { data, error } = await supabase.from("products").update(databaseProduct).eq("id", editingProductId).select().single();
+      if (error) { alert(`Could not update product: ${error.message}`); return; }
+      const savedProduct = fromDatabaseProduct(data);
+      setProducts((oldProducts) => oldProducts.map((product) => product.id === editingProductId ? savedProduct : product));
+      setCart((oldCart) => oldCart.map((item) => item.id === editingProductId ? { ...item, ...savedProduct } : item));
+      setSelectedProduct((oldProduct) => oldProduct?.id === editingProductId ? savedProduct : oldProduct);
     } else {
-      setProducts((oldProducts) => [...oldProducts, { id: Date.now(), ...productData }]);
+      const { data, error } = await supabase.from("products").insert(databaseProduct).select().single();
+      if (error) { alert(`Could not add product: ${error.message}`); return; }
+      setProducts((oldProducts) => [...oldProducts, fromDatabaseProduct(data)]);
     }
     setShowProductForm(false);
     setEditingProductId(null);
     setProductForm({ name: "", price: "", oldPrice: "", stock: "20", category: "Health Devices", emoji: "🩺", badge: "NEW", description: "" });
   };
 
-  const updateProductStock = (id, value) => {
+  const updateProductStock = async (id, value) => {
     const quantity = Number(value);
     if (!Number.isInteger(quantity) || quantity < 0) return;
+    const { error } = await supabase.from("products").update({ stock: quantity }).eq("id", id);
+    if (error) { alert(`Could not update stock: ${error.message}`); return; }
     setProducts((oldProducts) => oldProducts.map((product) => product.id === id ? { ...product, stock: quantity } : product));
   };
 
   const lowStockProducts = products.filter((product) => Number(product.stock ?? 20) > 0 && Number(product.stock ?? 20) <= 5).length;
   const outOfStockProducts = products.filter((product) => Number(product.stock ?? 20) === 0).length;
 
-  const deleteProduct = (product) => {
+  const deleteProduct = async (product) => {
     const confirmed = window.confirm(`Delete ${product.name} from the catalogue?`);
     if (!confirmed) return;
+    const { error } = await supabase.from("products").delete().eq("id", product.id);
+    if (error) { alert(`Could not delete product: ${error.message}`); return; }
     setProducts((oldProducts) => oldProducts.filter((item) => item.id !== product.id));
     setCart((oldCart) => oldCart.filter((item) => item.id !== product.id));
     setWishlist((oldWishlist) => oldWishlist.filter((id) => id !== product.id));
@@ -411,12 +597,28 @@ function App() {
   };
 
   const openAdmin = () => {
-    setShowAdmin(true);
     setShowCart(false);
     setShowOrders(false);
     setShowCheckout(false);
     setOrderPlaced(null);
     setTrackingOrder(null);
+
+    const isAuthorisedAdmin =
+      adminAuthReady &&
+      adminUser?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
+
+    if (isAuthorisedAdmin) {
+      setShowAdminLogin(false);
+      setShowAdmin(true);
+    } else {
+      setShowAdmin(false);
+      setShowAdminLogin(true);
+      setAdminLoginError(
+        adminAuthReady
+          ? ""
+          : "Please wait while we verify your admin session, then try again."
+      );
+    }
   };
 
   const openCheckout = () => {
@@ -432,7 +634,7 @@ function App() {
     setShowCheckout(true);
   };
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
     if (cart.length === 0) {
       alert("Your cart is empty.");
@@ -447,6 +649,15 @@ function App() {
     if (unavailableItem) {
       alert(`Not enough stock available for ${unavailableItem.name}. Please update your cart.`);
       return;
+    }
+    for (const item of cart) {
+      const currentProduct = products.find((product) => product.id === item.id);
+      const nextStock = Number(currentProduct?.stock ?? 20) - item.quantity;
+      const { error } = await supabase.from("products").update({ stock: nextStock }).eq("id", item.id);
+      if (error) {
+        alert(`Could not reserve stock for ${item.name}: ${error.message}. Please try again.`);
+        return;
+      }
     }
     setProducts((oldProducts) => oldProducts.map((product) => {
       const orderedItem = cart.find((item) => item.id === product.id);
@@ -654,6 +865,19 @@ function App() {
   return (
     <div className="app">
       <style>{`
+        .admin-login-wrap{max-width:100%;min-height:420px;display:flex;align-items:center;justify-content:center;padding:35px 16px;background:#fff8f9}
+        .admin-login-card{width:100%;max-width:420px;padding:30px;background:#fff;border:1px solid #ffe1e6;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:10px}
+        .admin-login-icon{width:58px;height:58px;display:grid;place-items:center;background:#fff0f2;border-radius:16px;font-size:28px}
+        .admin-login-eyebrow{margin:8px 0 0;color:#e60023;font-size:11px;letter-spacing:1.4px;font-weight:800}
+        .admin-login-card h2{margin:0;color:#222;font-size:27px}.admin-login-description{margin:0 0 12px;color:#777;font-size:14px}
+        .admin-login-card label{font-size:13px;font-weight:700;color:#444;margin-top:5px}
+        .admin-login-card input{width:100%;padding:13px;border:1px solid #ddd;border-radius:9px;font:inherit;color:#222;background:#fff;outline-color:#e60023}
+        .admin-login-submit,.admin-logout{border:0;border-radius:9px;padding:13px 16px;background:#e60023;color:#fff;font-weight:700;cursor:pointer}
+        .admin-login-submit:disabled{opacity:.65;cursor:wait}.admin-login-error{margin:4px 0;color:#c00020;font-size:13px}
+        .admin-login-cancel{border:0;background:transparent;color:#555;padding:9px;cursor:pointer;font-weight:600}
+        .admin-heading-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.admin-signed-in{font-size:12px;color:#666}
+        .admin-logout{padding:10px 14px;background:#252525}
+        @media(max-width:600px){.admin-login-card{padding:23px}.admin-heading-actions{justify-content:flex-end}}
         /* MediCart product layout and add-to-cart button polish. */
         .app{width:100%;max-width:1440px;margin:0 auto;position:relative;isolation:isolate;border:0!important;outline:0!important;box-shadow:none!important;}
         /* Watermark removed for a clean background. */
@@ -988,14 +1212,49 @@ function App() {
         </section>
       )}
 
-      {showAdmin && (
+      {showAdminLogin && !adminUser && (
+        <section className="admin-login-wrap">
+          <form className="admin-login-card" onSubmit={handleAdminLogin}>
+            <div className="admin-login-icon">🔐</div>
+            <p className="admin-login-eyebrow">MEDICART+ SECURE ACCESS</p>
+            <h2>Admin Login</h2>
+            <p className="admin-login-description">Sign in with your authorised administrator account.</p>
+            <label htmlFor="admin-email">Admin Email</label>
+            <input
+              id="admin-email"
+              type="email"
+              value={adminEmail}
+              onChange={(e) => setAdminEmail(e.target.value)}
+              autoComplete="username"
+              required
+            />
+            <label htmlFor="admin-password">Password</label>
+            <input
+              id="admin-password"
+              type="password"
+              placeholder="Enter your Supabase password"
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            {adminLoginError && <p className="admin-login-error" role="alert">{adminLoginError}</p>}
+            <button className="admin-login-submit" type="submit" disabled={adminLoginLoading}>
+              {adminLoginLoading ? "Signing in..." : "Login to Dashboard →"}
+            </button>
+            <button className="admin-login-cancel" type="button" onClick={() => setShowAdminLogin(false)}>← Back to Store</button>
+          </form>
+        </section>
+      )}
+
+      {adminAuthReady && showAdmin && adminUser?.email?.trim().toLowerCase() === "vishal301206@gmail.com" && (
         <section className="admin-dashboard" id="admin-dashboard">
           <div className="admin-heading">
             <div>
               <p>MEDICART+ CONTROL CENTER</p>
               <h2>📊 Admin Dashboard</h2>
             </div>
-            <button className="admin-close" onClick={() => setShowAdmin(false)}>✕ Close</button>
+            <div className="admin-heading-actions"><span className="admin-signed-in">{adminUser.email}</span><button className="admin-close" onClick={() => setShowAdmin(false)}>✕ Close</button><button className="admin-logout" onClick={handleAdminLogout}>Logout</button></div>
           </div>
 
           <div className="admin-stats">
