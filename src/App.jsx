@@ -108,6 +108,90 @@ function readStorage(key, fallback) {
   }
 }
 
+function getProductEmoji(name = "") {
+  const value = String(name).toLowerCase();
+  if (value.includes("thermometer")) return "🌡️";
+  if (value.includes("first aid")) return "🧰";
+  if (value.includes("sanitizer")) return "🧴";
+  if (value.includes("mask")) return "😷";
+  if (value.includes("hot water")) return "🔥";
+  if (value.includes("oximeter")) return "🫁";
+  return "📦";
+}
+
+// Product-specific vector artwork keeps every catalogue item visually distinct.
+function ProductVisual({ product }) {
+  const name = String(product?.name || "").toLowerCase();
+  const label = product?.name || "Healthcare product";
+
+  if (name.includes("thermometer")) {
+    return (
+      <svg className="product-visual" viewBox="0 0 180 180" role="img" aria-label={label + " illustration"}>
+        <ellipse cx="90" cy="153" rx="43" ry="7" fill="#d8dce8" opacity=".55" />
+        <rect x="76" y="22" width="28" height="111" rx="14" fill="#f9fdff" stroke="#49617b" strokeWidth="5" />
+        <rect x="84" y="62" width="12" height="60" rx="6" fill="#ef4764" />
+        <circle cx="90" cy="132" r="21" fill="#ef4764" stroke="#49617b" strokeWidth="5" />
+        <rect x="82" y="31" width="16" height="27" rx="5" fill="#a8e8f7" />
+        <path d="M108 47h12M108 66h9M108 85h12" stroke="#49617b" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="90" cy="132" r="8" fill="#ff93a4" />
+        <path d="M83 18h14" stroke="#49617b" strokeWidth="5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (name.includes("first aid")) {
+    return (
+      <svg className="product-visual" viewBox="0 0 180 180" role="img" aria-label={label + " illustration"}>
+        <ellipse cx="90" cy="151" rx="54" ry="7" fill="#e4d2dc" opacity=".55" />
+        <path d="M62 56V43c0-7 6-13 13-13h30c7 0 13 6 13 13v13" fill="none" stroke="#d94158" strokeWidth="9" strokeLinecap="round" />
+        <rect x="28" y="56" width="124" height="88" rx="17" fill="#fff" stroke="#d94158" strokeWidth="6" />
+        <path d="M34 74h112" stroke="#f5a0ac" strokeWidth="5" />
+        <rect x="81" y="82" width="18" height="48" rx="3" fill="#e9445d" />
+        <rect x="66" y="97" width="48" height="18" rx="3" fill="#e9445d" />
+        <rect x="42" y="94" width="9" height="17" rx="3" fill="#f8c9d0" />
+        <rect x="129" y="94" width="9" height="17" rx="3" fill="#f8c9d0" />
+        <circle cx="90" cy="65" r="3" fill="#d94158" />
+      </svg>
+    );
+  }
+
+  if (name.includes("hot water")) {
+    return (
+      <svg className="product-visual" viewBox="0 0 180 180" role="img" aria-label={label + " illustration"}>
+        <ellipse cx="90" cy="151" rx="47" ry="7" fill="#e6cbd0" opacity=".6" />
+        <path d="M66 28h48v20l-8 12v14c20 11 34 28 34 48 0 21-22 31-50 31s-50-10-50-31c0-20 14-37 34-48V60l-8-12z" fill="#ed6576" stroke="#a9364b" strokeWidth="5" strokeLinejoin="round" />
+        <rect x="72" y="19" width="36" height="17" rx="5" fill="#394e68" />
+        <path d="M68 80c-9 9-15 20-15 32M112 80c9 9 15 20 15 32" fill="none" stroke="#ffb0bb" strokeWidth="5" strokeLinecap="round" />
+        <path d="M77 87v34M90 83v42M103 87v34" stroke="#b94359" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+        <path d="M75 67c6-5 24-5 30 0" fill="none" stroke="#ffccd3" strokeWidth="4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (name.includes("oximeter")) {
+    return (
+      <svg className="product-visual" viewBox="0 0 180 180" role="img" aria-label={label + " illustration"}>
+        <ellipse cx="90" cy="151" rx="53" ry="7" fill="#d4dfe8" opacity=".6" />
+        <path d="M38 50c0-11 9-20 20-20h64c11 0 20 9 20 20v33c0 14-10 25-23 28H61c-13-3-23-14-23-28z" fill="#425875" stroke="#263d57" strokeWidth="5" />
+        <rect x="53" y="43" width="74" height="37" rx="8" fill="#c9f5eb" />
+        <text x="90" y="69" textAnchor="middle" fontSize="25" fontWeight="800" fill="#168b80">98</text>
+        <path d="M45 91c18 12 72 12 90 0l-9 36c-3 12-14 19-27 19H81c-13 0-24-7-27-19z" fill="#dce8f2" stroke="#425875" strokeWidth="5" strokeLinejoin="round" />
+        <path d="M69 111h42" stroke="#ef7185" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="90" cy="92" r="6" fill="#f2b3bd" stroke="#425875" strokeWidth="3" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg className="product-visual" viewBox="0 0 180 180" role="img" aria-label={label + " illustration"}>
+      <ellipse cx="90" cy="151" rx="48" ry="7" fill="#d8dce8" opacity=".55" />
+      <rect x="48" y="39" width="84" height="102" rx="13" fill="#fff" stroke="#d94b62" strokeWidth="5" />
+      <path d="M48 62h84" stroke="#f1a2ae" strokeWidth="5" />
+      <path d="M81 78h18v20h20v18H99v20H81v-20H61V98h20z" fill="#e9445d" />
+    </svg>
+  );
+}
+
 // Convert Supabase column names to the names used by the existing React UI.
 function fromDatabaseProduct(row) {
   let features = row.features;
@@ -120,7 +204,7 @@ function fromDatabaseProduct(row) {
     oldPrice: Number(row.old_price ?? row.oldPrice ?? row.price),
     price: Number(row.price) || 0,
     stock: Number.isFinite(Number(row.stock)) ? Number(row.stock) : 20,
-    emoji: row.emoji || "🩺",
+    emoji: row.emoji || getProductEmoji(row.name),
     rating: Number(row.rating) || 5,
     reviews: Number(row.reviews) || 0,
     color: row.color || colorByCategory[row.category] || "blue",
@@ -975,6 +1059,15 @@ function App() {
         @media(max-width:650px){.product-admin-list{grid-template-columns:1fr}.product-form{grid-template-columns:1fr}.product-form .full{grid-column:auto}.product-admin-card{align-items:flex-start;flex-direction:column}}
         @media(max-width:760px){.admin-dashboard{margin:20px 12px;padding:18px}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:480px){.admin-status-grid{grid-template-columns:1fr}.admin-stat strong{font-size:23px}}
+        /* Product-specific catalogue illustrations */
+        .product-image{min-height:170px;display:flex;align-items:center;justify-content:center;padding:18px 22px;position:relative;overflow:hidden}
+        .product-image .illustration{width:100%;min-height:132px;display:flex;align-items:center;justify-content:center;font-size:inherit;filter:none}
+        .product-visual{display:block;width:148px;height:148px;max-width:100%;filter:drop-shadow(0 9px 9px rgba(50,55,75,.13))}
+        .product-card:hover .illustration{transform:scale(1.045);filter:none}
+        .modal-product-image{padding:22px;overflow:hidden}
+        .modal-product-image .product-visual{width:min(100%,220px);height:auto;max-height:230px}
+        @media(max-width:600px){.product-image{min-height:160px}.product-visual{width:136px;height:136px}}
+
       `}</style>
 
       <div className="topbar">
@@ -1089,7 +1182,7 @@ function App() {
                 <button className="wishlist-btn" onClick={() => toggleWishlist(product.id)} aria-label="Toggle wishlist">
                   {wishlist.includes(product.id) ? "❤️" : "🤍"}
                 </button>
-                <div className="illustration">{product.emoji}</div>
+                <div className="illustration"><ProductVisual product={product} /></div>
               </div>
               <div className="product-details">
                 <p className="product-category">{product.category}</p>
@@ -1112,7 +1205,7 @@ function App() {
         <div className="product-modal-overlay" onClick={() => setSelectedProduct(null)}>
           <div className="product-modal" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setSelectedProduct(null)}>✕</button>
-            <div className={`modal-product-image ${selectedProduct.color}`}><span>{selectedProduct.emoji}</span></div>
+            <div className={`modal-product-image ${selectedProduct.color}`}><ProductVisual product={selectedProduct} /></div>
             <div className="modal-product-info">
               <p className="product-category">{selectedProduct.category}</p>
               <h2>{selectedProduct.name}</h2>
@@ -1522,3 +1615,4 @@ function App() {
 }
 
 export default App;
+
