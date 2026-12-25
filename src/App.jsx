@@ -596,6 +596,10 @@ function App() {
     setTrackingOrder(null);
   };
 
+  const isAdminSignedIn =
+    adminAuthReady &&
+    adminUser?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
+
   const openAdmin = () => {
     setShowCart(false);
     setShowOrders(false);
@@ -603,11 +607,7 @@ function App() {
     setOrderPlaced(null);
     setTrackingOrder(null);
 
-    const isAuthorisedAdmin =
-      adminAuthReady &&
-      adminUser?.email?.trim().toLowerCase() === "vishal301206@gmail.com";
-
-    if (isAuthorisedAdmin) {
+    if (isAdminSignedIn) {
       setShowAdminLogin(false);
       setShowAdmin(true);
     } else {
@@ -994,9 +994,26 @@ function App() {
           <button type="button" className="orders-nav-btn" onClick={openOrders}>
             📦 Orders
           </button>
-          <button type="button" className="orders-nav-btn" onClick={openAdmin}>
-            📊 Admin
-          </button>
+          {isAdminSignedIn ? (
+            <>
+              <button type="button" className="orders-nav-btn" onClick={openAdmin}>
+                📊 Admin Dashboard
+              </button>
+              <button type="button" className="admin-logout" onClick={handleAdminLogout}>
+                ↪ Logout
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="orders-nav-btn"
+              onClick={openAdmin}
+              disabled={!adminAuthReady}
+              title={adminAuthReady ? "Open secure administrator login" : "Checking administrator session"}
+            >
+              {adminAuthReady ? "🔐 Admin Login" : "Checking Admin..."}
+            </button>
+          )}
           <button type="button" className="cart-button" onClick={openCart}>
             🛒 Cart ({totalItems})
           </button>
@@ -1254,7 +1271,7 @@ function App() {
               <p>MEDICART+ CONTROL CENTER</p>
               <h2>📊 Admin Dashboard</h2>
             </div>
-            <div className="admin-heading-actions"><span className="admin-signed-in">{adminUser.email}</span><button className="admin-close" onClick={() => setShowAdmin(false)}>✕ Close</button><button className="admin-logout" onClick={handleAdminLogout}>Logout</button></div>
+            <div className="admin-heading-actions"><span className="admin-signed-in">{adminUser.email}</span><button className="admin-close" onClick={() => setShowAdmin(false)}>✕ Close</button></div>
           </div>
 
           <div className="admin-stats">
